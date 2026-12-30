@@ -1,22 +1,16 @@
 import * as THREE from 'three';
+import { buildStylizedCharacter } from './CharacterBuilder.js';
 
-const SHARED_GEOS = {
-  body: new THREE.CylinderGeometry(0.24, 0.28, 0.72, 10),
-  head: new THREE.SphereGeometry(0.22, 12, 10),
-  hair: new THREE.SphereGeometry(0.225, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-  crownBand: new THREE.CylinderGeometry(0.2, 0.17, 0.16, 6),
-  leg: new THREE.CylinderGeometry(0.085, 0.08, 0.42, 8),
-  arm: new THREE.CylinderGeometry(0.07, 0.065, 0.46, 8),
-  tattooPatch: new THREE.BoxGeometry(0.05, 0.16, 0.09),
-};
+const PRESETS = [
+  { skin: '#f1c2a0', shirt: '#272c36', pants: '#355c8a', shoe: '#e11d48', hairColor: '#2a1f18', hairStyle: 'rainbow', female: true, sleeveColor: '#1f242e' },
+  { skin: '#c68642', shirt: '#2f855a', pants: '#1f2937', shoe: '#f8fafc', hairColor: '#1f1612', hairStyle: 'afro', female: false },
+  { skin: '#f5cfa8', shirt: '#eab308', pants: '#334155', shoe: '#e11d48', hairColor: '#b45309', hairStyle: 'bob', female: true },
+  { skin: '#e8be9e', shirt: '#3b82f6', pants: '#1e293b', shoe: '#facc15', hairColor: '#2c1e16', hairStyle: 'pomp', female: false },
+  { skin: '#d49a6a', shirt: '#ec4899', pants: '#334155', shoe: '#e8ecf2', hairColor: '#1e1b24', hairStyle: 'bob', female: true },
+  { skin: '#f3d0b5', shirt: '#6366f1', pants: '#1e2128', shoe: '#38bdf8', hairColor: '#5c3a21', hairStyle: 'pomp', female: false },
+];
 
-const SHIRT_COLORS = [0x38bdf8, 0xf43f5e, 0x22c55e, 0xfb923c, 0xa855f7, 0xe8ecf2, 0xfacc15];
-const SKIN_COLORS = [0xf5cba7, 0xe0ac69, 0xc68642, 0xfce0c8, 0x8d5524];
-const HAIR_COLORS = [0x1e2128, 0x5c3a21, 0xd4a373, 0x9a3412, 0x475569];
-
-const CROWN_MAT = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-const VIP_MAT = new THREE.MeshBasicMaterial({ color: 0xc084fc });
-const PANTS_MAT = new THREE.MeshStandardMaterial({ color: 0x232730, roughness: 0.85, metalness: 0.05 });
+let presetCursor = 0;
 
 export class Client {
   constructor(style, { type = 'normal', patience = 0 } = {}) {
@@ -31,81 +25,33 @@ export class Client {
     this.animTime = Math.random() * 10;
     this.bounceTimer = 0;
 
-    this.group = this._buildMesh();
-  }
+    const basePreset = PRESETS[presetCursor % PRESETS.length];
+    presetCursor += 1;
 
-  _buildMesh() {
-    const g = new THREE.Group();
+    const opts =
+      type === 'vip'
+        ? {
+            skin: '#a56e3f',
+            shirt: '#3f2e1f',
+            pants: '#1f242d',
+            shoe: '#facc15',
+            hairColor: '#181310',
+            hairStyle: 'pomp',
+            female: false,
+            isVip: true,
+            goldFoil: true,
+          }
+        : type === 'hard'
+          ? {
+              ...basePreset,
+              isHard: true,
+              shirt: '#be123c',
+              shoe: '#facc15',
+            }
+          : basePreset;
 
-    const shirtColor =
-      this.type === 'vip'
-        ? 0xa855f7
-        : this.type === 'hard'
-          ? 0xf43f5e
-          : SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)];
-    const skinColor = SKIN_COLORS[Math.floor(Math.random() * SKIN_COLORS.length)];
-    const hairColor = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
-
-    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72, metalness: 0.08 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.7, metalness: 0.02 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.85, metalness: 0.05 });
-
-    // Legs
-    this.leftLeg = new THREE.Mesh(SHARED_GEOS.leg, PANTS_MAT);
-    this.leftLeg.position.set(-0.11, 0.21, 0);
-    this.leftLeg.castShadow = true;
-    g.add(this.leftLeg);
-
-    this.rightLeg = new THREE.Mesh(SHARED_GEOS.leg, PANTS_MAT);
-    this.rightLeg.position.set(0.11, 0.21, 0);
-    this.rightLeg.castShadow = true;
-    g.add(this.rightLeg);
-
-    // Torso
-    const body = new THREE.Mesh(SHARED_GEOS.body, shirtMat);
-    body.position.set(0, 0.74, 0);
-    body.castShadow = true;
-    g.add(body);
-
-    // Arms
-    this.leftArm = new THREE.Mesh(SHARED_GEOS.arm, skinMat);
-    this.leftArm.position.set(-0.31, 0.78, 0);
-    this.leftArm.rotation.z = 0.14;
-    g.add(this.leftArm);
-
-    this.rightArm = new THREE.Mesh(SHARED_GEOS.arm, skinMat);
-    this.rightArm.position.set(0.31, 0.78, 0);
-    this.rightArm.rotation.z = -0.14;
-    g.add(this.rightArm);
-
-    // Tattoo preview patch on arm (shows when finished!)
-    const tatMat = new THREE.MeshBasicMaterial({ color: this.style.inkColor });
-    this.tattooPatch = new THREE.Mesh(SHARED_GEOS.tattooPatch, tatMat);
-    this.tattooPatch.position.set(0.36, 0.72, 0.05);
-    this.tattooPatch.visible = false;
-    g.add(this.tattooPatch);
-
-    // Head
-    const head = new THREE.Mesh(SHARED_GEOS.head, skinMat);
-    head.position.set(0, 1.31, 0);
-    head.castShadow = true;
-    g.add(head);
-
-    // Hair cap
-    const hair = new THREE.Mesh(SHARED_GEOS.hair, hairMat);
-    hair.position.set(0, 1.34, -0.02);
-    hair.rotation.x = -0.18;
-    g.add(hair);
-
-    // Crown for hard / VIP clients
-    if (this.type === 'hard' || this.type === 'vip') {
-      this.crown = new THREE.Mesh(SHARED_GEOS.crownBand, this.type === 'vip' ? VIP_MAT : CROWN_MAT);
-      this.crown.position.set(0, 1.58, 0);
-      g.add(this.crown);
-    }
-
-    this._materialsToDispose = [shirtMat, skinMat, hairMat, tatMat];
-    return g;
+    this.rig = buildStylizedCharacter(opts);
+    this.group = this.rig.root;
   }
 
   triggerBounce() {
@@ -113,48 +59,55 @@ export class Client {
   }
 
   setSeatedPose(seated) {
+    this.rig.shadow.visible = !seated;
     if (seated) {
-      this.leftLeg.rotation.x = -Math.PI * 0.45;
-      this.rightLeg.rotation.x = -Math.PI * 0.45;
-      this.leftLeg.position.set(-0.11, 0.34, 0.14);
-      this.rightLeg.position.set(0.11, 0.34, 0.14);
-      this.leftArm.rotation.x = -0.35;
-      this.rightArm.rotation.x = -0.55;
+      // Reclined relaxed pose on the hydraulic tattoo bed
+      this.rig.bodyPivot.position.set(0, -0.02, -0.14);
+      this.rig.torsoPivot.rotation.x = -0.34;
+      this.rig.headPivot.rotation.x = 0.24;
+      this.rig.leftLeg.legRoot.rotation.x = -1.12;
+      this.rig.rightLeg.legRoot.rotation.x = -1.12;
+      this.rig.leftLeg.calfPivot.rotation.x = 0.38;
+      this.rig.rightLeg.calfPivot.rotation.x = 0.38;
+      this.rig.leftArm.armRoot.rotation.set(-0.4, 0, -0.22);
+      this.rig.rightArm.armRoot.rotation.set(-0.72, -0.2, 0.35);
+      this.rig.rightArm.elbow.rotation.set(-0.55, 0, 0);
+      this.rig.leftArm.elbow.rotation.set(-0.35, 0, 0);
     } else {
-      this.leftLeg.rotation.x = 0;
-      this.rightLeg.rotation.x = 0;
-      this.leftLeg.position.set(-0.11, 0.21, 0);
-      this.rightLeg.position.set(0.11, 0.21, 0);
-      this.leftArm.rotation.x = 0;
-      this.rightArm.rotation.x = 0;
+      this.rig.bodyPivot.position.set(0, 0, 0);
+      this.rig.torsoPivot.rotation.x = 0;
+      this.rig.headPivot.rotation.x = 0;
+      this.rig.leftLeg.legRoot.rotation.x = 0;
+      this.rig.rightLeg.legRoot.rotation.x = 0;
+      this.rig.leftLeg.calfPivot.rotation.x = 0;
+      this.rig.rightLeg.calfPivot.rotation.x = 0;
+      this.rig.leftArm.armRoot.rotation.set(0, 0, -0.1);
+      this.rig.rightArm.armRoot.rotation.set(0, 0, 0.1);
+      this.rig.leftArm.elbow.rotation.set(0, 0, 0);
+      this.rig.rightArm.elbow.rotation.set(0, 0, 0);
     }
   }
 
   revealTattoo() {
-    if (this.tattooPatch) this.tattooPatch.visible = true;
+    this.rig.setTattooRevealed(true);
   }
 
   update(dt) {
     this.animTime += dt;
 
-    if (this.crown) {
-      this.crown.rotation.y += dt * 1.8;
-      this.crown.position.y = 1.58 + Math.sin(this.animTime * 4) * 0.04;
+    if (this.rig.crown) {
+      this.rig.crown.rotation.y += dt * 1.4;
+      this.rig.crown.position.y = 0.54 + Math.sin(this.animTime * 4) * 0.028;
     }
 
     // Squash & Stretch (0 -> 1.18 -> 1.0 over 0.35s)
     if (this.bounceTimer > 0) {
       this.bounceTimer = Math.max(0, this.bounceTimer - dt);
       const t = 1 - this.bounceTimer / 0.35;
-      let s;
-      if (t < 0.55) {
-        s = THREE.MathUtils.lerp(0.25, 1.18, t / 0.55);
-      } else {
-        s = THREE.MathUtils.lerp(1.18, 1.0, (t - 0.55) / 0.45);
-      }
-      this.group.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+      const s = t < 0.55 ? THREE.MathUtils.lerp(0.3, 1.18, t / 0.55) : THREE.MathUtils.lerp(1.18, 1.0, (t - 0.55) / 0.45);
+      this.rig.bodyPivot.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
     } else {
-      this.group.scale.set(1, 1, 1);
+      this.rig.bodyPivot.scale.set(1, 1, 1);
     }
 
     if (this.state === 'entering' || this.state === 'walkingToChair' || this.state === 'leaving') {
@@ -166,33 +119,43 @@ export class Client {
       if (dist <= step) {
         this.group.position.x = this.targetPos.x;
         this.group.position.z = this.targetPos.z;
-        this.leftLeg.rotation.x = 0;
-        this.rightLeg.rotation.x = 0;
-        return true; // arrived
+        this.rig.leftLeg.legRoot.rotation.x = 0;
+        this.rig.rightLeg.legRoot.rotation.x = 0;
+        this.rig.leftLeg.calfPivot.rotation.x = 0;
+        this.rig.rightLeg.calfPivot.rotation.x = 0;
+        this.rig.bodyPivot.position.y = 0;
+        return true;
       }
 
       this.group.position.x += (dx / dist) * step;
       this.group.position.z += (dz / dist) * step;
       this.group.rotation.y = Math.atan2(dx, dz);
 
-      const swing = Math.sin(this.animTime * 12) * 0.45;
-      this.leftLeg.rotation.x = swing;
-      this.rightLeg.rotation.x = -swing;
-      this.leftArm.rotation.x = -swing * 0.7;
-      this.rightArm.rotation.x = swing * 0.7;
-      this.group.position.y = Math.abs(Math.sin(this.animTime * 12)) * 0.06;
+      const phase = this.animTime * 11;
+      const swing = Math.sin(phase) * 0.48;
+      this.rig.leftLeg.legRoot.rotation.x = swing;
+      this.rig.rightLeg.legRoot.rotation.x = -swing;
+      this.rig.leftLeg.calfPivot.rotation.x = Math.max(0, -swing * 0.65);
+      this.rig.rightLeg.calfPivot.rotation.x = Math.max(0, swing * 0.65);
+      this.rig.leftArm.armRoot.rotation.x = -swing * 0.55;
+      this.rig.rightArm.armRoot.rotation.x = swing * 0.55;
+      this.rig.leftArm.elbow.rotation.x = -0.2;
+      this.rig.rightArm.elbow.rotation.x = -0.2;
+      this.rig.bodyPivot.position.y = Math.abs(Math.sin(phase)) * 0.055;
     } else if (this.state === 'queueing') {
-      this.group.position.y = Math.sin(this.animTime * 2.5) * 0.025;
-      this.group.rotation.y = THREE.MathUtils.lerp(this.group.rotation.y, 0.0, dt * 6);
+      // Gentle breathing & slight head turn toward reception/chairs
+      this.rig.bodyPivot.position.y = Math.sin(this.animTime * 2.4) * 0.015;
+      this.rig.headPivot.rotation.y = Math.sin(this.animTime * 1.1) * 0.14;
+      this.group.rotation.y = THREE.MathUtils.lerp(this.group.rotation.y, Math.PI, dt * 5);
+    } else if (this.state === 'seated') {
+      this.rig.headPivot.rotation.y = Math.sin(this.animTime * 1.2) * 0.12;
+      this.rig.torsoPivot.scale.y = 1 + Math.sin(this.animTime * 2.6) * 0.014;
     }
 
     return false;
   }
 
   dispose() {
-    for (const m of this._materialsToDispose) {
-      m.dispose();
-    }
-    this._materialsToDispose = [];
+    this.rig.dispose();
   }
 }

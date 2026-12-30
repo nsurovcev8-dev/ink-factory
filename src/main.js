@@ -54,7 +54,7 @@ class InkFactoryGame {
 
     this.queue = [];
     this.leavingClients = [];
-    this.vipOverlayPos = new THREE.Vector3(VIP_ZONE_POSITION.x, 1.9, VIP_ZONE_POSITION.z);
+    this.vipOverlayPos = new THREE.Vector3(VIP_ZONE_POSITION.x, 0.35, VIP_ZONE_POSITION.z);
 
     this.state = new GameState();
     this.bridge = new PlaygamaBridge();
@@ -228,6 +228,7 @@ class InkFactoryGame {
       chair.setArtistHired(this.state.artistsHired[chair.index], withBounce);
       chair.setConeTheme(theme.coneColor, this.state.upgrades.light);
     }
+    this.sceneMgr.bakeShadows();
   }
 
   _onChairDown(chair) {
@@ -315,6 +316,7 @@ class InkFactoryGame {
     this.vfx.spawnParticles(chair.root.position, { count: 14, color: 0x38bdf8, speed: 3.4 });
     this.audio.playPurchase();
     this.hud.showToast(`${slot.name} открыто!`);
+    this.sceneMgr.bakeShadows();
     this.save.save();
   }
 
@@ -331,6 +333,7 @@ class InkFactoryGame {
     this.vfx.spawnParticles(chair.root.position, { count: 12, color: 0x22c55e, speed: 3.0 });
     this.audio.playPurchase();
     this.hud.showToast(`${slot.artistName} нанят!`);
+    this.sceneMgr.bakeShadows();
     this.save.save();
   }
 
@@ -376,6 +379,8 @@ class InkFactoryGame {
     this.state.spendCash(UPGRADES.vipZone.baseCost);
     this.state.vipUnlocked = true;
     this.state.activePigment = 'carbon';
+    this.vipOverlayPos.y = 1.55;
+    this.sceneMgr.bakeShadows();
     this.vfx.spawnParticles(this.vipOverlayPos, { count: 18, color: 0xa855f7, speed: 3.8 });
     this.audio.playPrestige();
     this.hud.showToast('VIP-зона открыта! Активен Carbon Black.');

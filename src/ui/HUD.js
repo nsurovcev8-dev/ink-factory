@@ -15,6 +15,10 @@ import {
   getPrestigeTarget,
 } from '../game/Economy.js';
 import { ChairState } from '../game/Chair.js';
+import { ICONS } from './icons.js';
+
+const RING_R = 25;
+const RING_CIRC = 2 * Math.PI * RING_R;
 
 export class HUD {
   constructor(hudRoot, overlayRoot, callbacks) {
@@ -35,14 +39,14 @@ export class HUD {
     this.hudRoot.innerHTML = `
       <div class="hud-top">
         <div class="hud-stats">
-          <div class="stat-pill cash" id="pill-cash"><span class="icon">💵</span><span id="val-cash">0$</span></div>
-          <div class="stat-pill rep" id="pill-rep"><span class="icon">★</span><span id="val-rep">0</span></div>
+          <div class="stat-pill cash" id="pill-cash">${ICONS.cash}<span id="val-cash">0$</span></div>
+          <div class="stat-pill rep" id="pill-rep">${ICONS.star}<span id="val-rep">0</span></div>
           <div class="stat-pill prestige" id="pill-prestige" style="display:none">×1</div>
-          <div class="stat-pill theme" id="pill-theme">Industrial Loft</div>
           <div class="stat-pill dps" id="pill-dps">0$/с</div>
         </div>
+        <div class="studio-banner" id="pill-theme">STUDIO LEVEL 1 · INDUSTRIAL LOFT</div>
         <div class="hud-actions-top">
-          <button class="icon-btn" id="btn-mute" title="Звук">🔊</button>
+          <button class="icon-btn" id="btn-mute" title="Звук">${ICONS.soundOn}</button>
         </div>
       </div>
 
@@ -50,9 +54,9 @@ export class HUD {
       <div class="hold-hint" id="hold-hint">Удерживай или свайпай по креслу — 3× скорость и Perfect!</div>
 
       <div class="hud-boosts">
-        <button class="boost-btn" id="btn-boost-x2"><span>×2 Доход</span><span class="ad-tag">AD</span></button>
-        <button class="boost-btn vip" id="btn-boost-vip"><span>VIP ×4</span><span class="ad-tag">AD</span></button>
-        <button class="boost-btn fever" id="btn-boost-fever"><span>Fever 30с</span><span class="ad-tag">AD</span></button>
+        <button class="boost-btn boost-x2" id="btn-boost-x2">${ICONS.video}<span>2× BOOST</span><span class="ad-tag">AD</span></button>
+        <button class="boost-btn vip" id="btn-boost-vip">${ICONS.crown}<span>VIP ×4</span><span class="ad-tag">AD</span></button>
+        <button class="boost-btn fever" id="btn-boost-fever">${ICONS.flame}<span>FEVER</span><span class="ad-tag">AD</span></button>
       </div>
 
       <div class="hud-bottom">
@@ -86,7 +90,7 @@ export class HUD {
 
     this.elMute.addEventListener('click', () => {
       const muted = this.cb.onToggleMute();
-      this.elMute.textContent = muted ? '🔇' : '🔊';
+      this.elMute.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
       this.elMute.classList.toggle('muted', muted);
     });
 
@@ -146,25 +150,38 @@ export class HUD {
     if (this.chairOverlays.has(index)) return this.chairOverlays.get(index);
     const el = document.createElement('div');
     el.className = 'chair-overlay';
+
+    // Radial glowing ring gauge (photo-1.jpg style!) with Perfect Finish green arc
+    const zoneLen = (PERFECT_ZONE_MAX - PERFECT_ZONE_MIN) * RING_CIRC;
+    const zoneOffset = -PERFECT_ZONE_MIN * RING_CIRC;
+
     el.innerHTML = `
       <div class="crown-badge" style="display:none"></div>
-      <div class="progress-wrap" style="display:none">
-        <div class="progress-zone"></div>
-        <div class="progress-fill"></div>
+      <div class="unlock-plus" style="display:none">${ICONS.plus}</div>
+      <div class="ring-wrap" style="display:none">
+        <svg viewBox="0 0 64 64" class="ring-svg">
+          <circle cx="32" cy="32" r="${RING_R}" class="ring-track" />
+          <circle cx="32" cy="32" r="${RING_R}" class="ring-perfect-zone"
+            stroke-dasharray="${zoneLen} ${RING_CIRC}"
+            stroke-dashoffset="${zoneOffset}" />
+          <circle cx="32" cy="32" r="${RING_R}" class="ring-fill"
+            stroke-dasharray="${RING_CIRC}"
+            stroke-dashoffset="${RING_CIRC}" />
+        </svg>
+        <div class="ring-pct">0%</div>
       </div>
       <div class="chair-label" style="display:none"></div>
     `;
-    const zone = el.querySelector('.progress-zone');
-    zone.style.left = `${PERFECT_ZONE_MIN * 100}%`;
-    zone.style.width = `${(PERFECT_ZONE_MAX - PERFECT_ZONE_MIN) * 100}%`;
 
     this.overlayRoot.appendChild(el);
     const refs = {
       root: el,
       crown: el.querySelector('.crown-badge'),
-      barWrap: el.querySelector('.progress-wrap'),
-      zone,
-      fill: el.querySelector('.progress-fill'),
+      unlockPlus: el.querySelector('.unlock-plus'),
+      ringWrap: el.querySelector('.ring-wrap'),
+      ringZone: el.querySelector('.ring-perfect-zone'),
+      ringFill: el.querySelector('.ring-fill'),
+      ringPct: el.querySelector('.ring-pct'),
       label: el.querySelector('.chair-label'),
     };
     this.chairOverlays.set(index, refs);
@@ -175,38 +192,69 @@ export class HUD {
     for (const chair of chairs) {
       const refs = this._ensureChairOverlay(chair.index);
       const proj = sceneManager.projectToScreen(chair.getOverlayWorldPos());
+      const rx = Math.round(proj.x);
+      const ry = Math.round(proj.y);
+
       if (!proj.visible) {
-        refs.root.style.display = 'none';
+        if (refs._disp !== 'none') {
+          refs.root.style.display = 'none';
+          refs._disp = 'none';
+        }
         continue;
       }
-      refs.root.style.display = 'flex';
-      refs.root.style.left = `${proj.x}px`;
-      refs.root.style.top = `${proj.y}px`;
 
-      // Reset
+      if (refs._disp !== 'flex') {
+        refs.root.style.display = 'flex';
+        refs._disp = 'flex';
+      }
+      if (refs._x !== rx || refs._y !== ry) {
+        refs.root.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
+        refs._x = rx;
+        refs._y = ry;
+      }
+
+      let sig = '';
+      if (chair.state === ChairState.LOCKED) {
+        const canAfford = state.cash >= chair.cost;
+        sig = `L|${chair.cost}|${canAfford ? 1 : 0}`;
+        if (refs._sig === sig) continue;
+        refs._sig = sig;
+        refs.crown.style.display = 'none';
+        refs.ringWrap.style.display = 'none';
+        refs.unlockPlus.style.display = 'grid';
+        refs.unlockPlus.classList.toggle('avail', canAfford);
+        refs.label.style.display = 'block';
+        refs.label.textContent = `${formatMoney(chair.cost)} UNLOCK`;
+        refs.label.className = `chair-label ${canAfford ? 'pad-avail' : 'pad-lock'}`;
+        continue;
+      }
+
+      const clientType = chair.client ? chair.client.type : '';
+      const patSec = chair.client && (clientType === 'hard' || clientType === 'vip') ? Math.ceil(chair.client.patienceLeft) : 0;
+      const pct = Math.floor(Math.min(1, Math.max(0, chair.progress)) * 100);
+      const inPerf = chair.isInPerfectZone() ? 1 : 0;
+      const cleanPct = chair.state === ChairState.CLEANING
+        ? Math.floor((1 - Math.max(0, chair.cleanTimer / (chair.cleanDuration || 1.8))) * 100)
+        : 0;
+      sig = `${chair.state}|${clientType}|${patSec}|${pct}|${inPerf}|${chair.manualHold ? 1 : 0}|${chair.hasArtist ? 1 : 0}|${cleanPct}`;
+      if (refs._sig === sig) continue;
+      refs._sig = sig;
+
+      refs.unlockPlus.style.display = 'none';
       refs.crown.style.display = 'none';
-      refs.barWrap.style.display = 'none';
-      refs.barWrap.classList.remove('holding', 'in-perfect', 'cleaning');
+      refs.ringWrap.style.display = 'none';
+      refs.ringWrap.className = 'ring-wrap';
       refs.label.style.display = 'none';
       refs.label.className = 'chair-label';
 
-      if (chair.state === ChairState.LOCKED) {
-        const canAfford = state.cash >= chair.cost;
-        refs.label.style.display = 'block';
-        refs.label.textContent = `${chair.name} · ${formatMoney(chair.cost)}`;
-        refs.label.classList.add(canAfford ? 'pad-avail' : 'pad-lock');
-        continue;
-      }
-
-      if (chair.client && (chair.client.type === 'hard' || chair.client.type === 'vip')) {
+      if (clientType === 'vip') {
         refs.crown.style.display = 'inline-flex';
-        if (chair.client.type === 'vip') {
-          refs.crown.className = 'crown-badge vip';
-          refs.crown.textContent = `👑 VIP ×4 · ${Math.ceil(chair.client.patienceLeft)}с`;
-        } else {
-          refs.crown.className = 'crown-badge';
-          refs.crown.textContent = `👑 ×3 · ${Math.ceil(chair.client.patienceLeft)}с`;
-        }
+        refs.crown.className = 'crown-badge vip';
+        refs.crown.innerHTML = `${ICONS.crown} VIP ×4 · ${patSec}с`;
+      } else if (clientType === 'hard') {
+        refs.crown.style.display = 'inline-flex';
+        refs.crown.className = 'crown-badge';
+        refs.crown.innerHTML = `${ICONS.crown} ×3 · ${patSec}с`;
       }
 
       if (chair.state === ChairState.OCCUPIED_WAIT) {
@@ -214,46 +262,63 @@ export class HUD {
         refs.label.textContent = chair.hasArtist ? 'Старт...' : 'ЖМИ / ДЕРЖИ';
         refs.label.classList.add('tap');
       } else if (chair.state === ChairState.IN_PROGRESS) {
-        refs.barWrap.style.display = 'block';
-        refs.zone.style.display = 'block';
-        refs.fill.style.width = `${Math.min(100, chair.progress * 100)}%`;
-        if (chair.manualHold) refs.barWrap.classList.add('holding');
-        if (chair.isInPerfectZone()) refs.barWrap.classList.add('in-perfect');
+        refs.ringWrap.style.display = 'grid';
+        refs.ringZone.style.display = '';
+        refs.ringFill.setAttribute('stroke-dashoffset', `${RING_CIRC * (1 - pct / 100)}`);
+        refs.ringPct.textContent = inPerf ? 'OK!' : `${pct}%`;
+        if (chair.manualHold) refs.ringWrap.classList.add('holding');
+        if (inPerf) refs.ringWrap.classList.add('in-perfect');
       } else if (chair.state === ChairState.READY_TO_COLLECT) {
         refs.label.style.display = 'block';
         refs.label.textContent = 'ЗАБРАТЬ $';
         refs.label.classList.add('collect');
       } else if (chair.state === ChairState.CLEANING) {
-        refs.barWrap.style.display = 'block';
-        refs.barWrap.classList.add('cleaning');
-        refs.zone.style.display = 'none';
-        const p = 1 - Math.max(0, chair.cleanTimer / (chair.cleanDuration || 1.8));
-        refs.fill.style.width = `${Math.min(100, p * 100)}%`;
+        refs.ringWrap.style.display = 'grid';
+        refs.ringWrap.classList.add('cleaning');
+        refs.ringZone.style.display = 'none';
+        refs.ringFill.setAttribute('stroke-dashoffset', `${RING_CIRC * (1 - cleanPct / 100)}`);
+        refs.ringPct.textContent = 'UV';
       }
     }
 
-    // VIP Zone overlay
+    // VIP Zone overlay (anchored cleanly on pad)
     const vipProj = sceneManager.projectToScreen(vipWorldPos);
+    const vx = Math.round(vipProj.x);
+    const vy = Math.round(vipProj.y);
     if (!vipProj.visible) {
-      this.vipOverlay.style.display = 'none';
-    } else {
-      this.vipOverlay.style.display = 'flex';
-      this.vipOverlay.style.left = `${vipProj.x}px`;
-      this.vipOverlay.style.top = `${vipProj.y}px`;
-      const lbl = this.vipOverlay.firstElementChild;
-      if (state.vipUnlocked) {
-        const pig = state.getActivePigmentObj();
-        lbl.className = 'chair-label';
-        lbl.textContent = `VIP: ${pig.name}`;
-        lbl.style.borderColor = pig.color;
-      } else if (state.chairsUnlocked[2]) {
-        const ok = state.cash >= UPGRADES.vipZone.baseCost && state.reputation >= UPGRADES.vipZone.repCost;
-        lbl.className = `chair-label ${ok ? 'pad-avail' : 'pad-lock'}`;
-        lbl.textContent = `VIP · ${formatMoney(UPGRADES.vipZone.baseCost)} · ${UPGRADES.vipZone.repCost}★`;
-      } else {
-        lbl.className = 'chair-label pad-lock';
-        lbl.textContent = 'VIP (после Кресла 3)';
+      if (this._vipDisp !== 'none') {
+        this.vipOverlay.style.display = 'none';
+        this._vipDisp = 'none';
       }
+      return;
+    }
+    if (this._vipDisp !== 'flex') {
+      this.vipOverlay.style.display = 'flex';
+      this._vipDisp = 'flex';
+    }
+    if (this._vipX !== vx || this._vipY !== vy) {
+      this.vipOverlay.style.transform = `translate3d(${vx}px, ${vy}px, 0) translate(-50%, -100%)`;
+      this._vipX = vx;
+      this._vipY = vy;
+    }
+
+    const ok = state.cash >= UPGRADES.vipZone.baseCost && state.reputation >= UPGRADES.vipZone.repCost;
+    const vipSig = `${state.vipUnlocked ? 1 : 0}|${state.chairsUnlocked[2] ? 1 : 0}|${ok ? 1 : 0}|${state.activePigment}`;
+    if (this._vipSig === vipSig) return;
+    this._vipSig = vipSig;
+
+    const lbl = this.vipOverlay.firstElementChild;
+    if (state.vipUnlocked) {
+      const pig = state.getActivePigmentObj();
+      lbl.className = 'chair-label vip-tag';
+      lbl.textContent = `VIP: ${pig.name}`;
+      lbl.style.borderColor = pig.color;
+    } else if (state.chairsUnlocked[2]) {
+      lbl.className = `chair-label ${ok ? 'pad-avail' : 'pad-lock'}`;
+      lbl.textContent = `VIP · ${formatMoney(UPGRADES.vipZone.baseCost)} · ${UPGRADES.vipZone.repCost}★`;
+    } else {
+      lbl.className = 'chair-label pad-lock';
+      lbl.textContent = 'VIP (Кресло 3)';
     }
   }
 
@@ -267,33 +332,31 @@ export class HUD {
       this.lastTopSignature = topSig;
       this.elCash.textContent = formatMoney(state.cash);
       this.elRep.textContent = `${state.reputation}`;
-      this.elTheme.textContent = theme.name;
+      this.elTheme.textContent = `STUDIO LVL ${state.prestigeLevel + 1} · ${theme.name.toUpperCase()}`;
       this.elDps.textContent = `${formatMoney(dps)}/с`;
 
       if (state.prestigeLevel > 0) {
         this.elPrestige.style.display = 'inline-flex';
-        this.elPrestige.textContent = `Престиж ${state.prestigeLevel} (×${mult})`;
+        this.elPrestige.textContent = `×${mult}`;
       } else {
         this.elPrestige.style.display = 'none';
       }
 
-      // Active buffs badges
       let buffsHtml = '';
       if (state.boostX2Remaining > 0) {
-        buffsHtml += `<div class="buff-badge x2">⚡ ×2 Доход · ${formatDuration(state.boostX2Remaining)}</div>`;
+        buffsHtml += `<div class="buff-badge x2">${ICONS.bolt} ×2 · ${formatDuration(state.boostX2Remaining)}</div>`;
       }
       if (state.feverRemaining > 0) {
-        buffsHtml += `<div class="buff-badge fever">🔥 FEVER ×2 скорость · ${formatDuration(state.feverRemaining)}</div>`;
+        buffsHtml += `<div class="buff-badge fever">${ICONS.flame} FEVER · ${formatDuration(state.feverRemaining)}</div>`;
       }
       this.elBuffs.innerHTML = buffsHtml;
 
-      // Boost button states
       this.elBoostX2.classList.toggle('active', state.boostX2Remaining > 0);
       this.elBoostX2.querySelector('span').textContent =
-        state.boostX2Remaining > 0 ? `×2 ${formatDuration(state.boostX2Remaining)}` : '×2 Доход';
+        state.boostX2Remaining > 0 ? `×2 ${formatDuration(state.boostX2Remaining)}` : '2× BOOST';
       this.elBoostFever.classList.toggle('active', state.feverRemaining > 0);
       this.elBoostFever.querySelector('span').textContent =
-        state.feverRemaining > 0 ? `Fever ${formatDuration(state.feverRemaining)}` : 'Fever 30с';
+        state.feverRemaining > 0 ? `${formatDuration(state.feverRemaining)}` : 'FEVER';
     }
 
     this._updateTabBadges(state);
@@ -332,14 +395,12 @@ export class HUD {
     const cards = [];
 
     if (this.activeTab === 'studio') {
-      // Lights
       const lightCost = getLightCost(state);
       const lightMax = state.upgrades.light >= UPGRADES.light.maxLevel;
       cards.push({
-        id: 'light',
-        title: '💡 Свет',
-        lvl: `Ур.${state.upgrades.light}`,
-        sub: '+25% скорость заливки',
+        icon: ICONS.bulb,
+        title: `Свет Lvl ${state.upgrades.light}`,
+        sub: '+25% скорость',
         price: lightMax ? 'MAX' : formatMoney(lightCost),
         affordable: !lightMax && state.cash >= lightCost,
         owned: lightMax,
@@ -347,16 +408,13 @@ export class HUD {
         onClick: () => this.cb.onBuyLight(),
       });
 
-      // Chairs
       for (const slot of CHAIR_SLOTS) {
         if (slot.index === 0) continue;
-        const unlocked = state.chairsUnlocked[slot.index];
-        if (!unlocked) {
+        if (!state.chairsUnlocked[slot.index]) {
           cards.push({
-            id: `chair-${slot.index}`,
-            title: `💺 ${slot.name}`,
-            lvl: '+1 слот',
-            sub: 'Новый клиент',
+            icon: ICONS.chair,
+            title: `+1 ${slot.name}`,
+            sub: 'Новый слот',
             price: formatMoney(slot.cost),
             affordable: state.cash >= slot.cost,
             owned: false,
@@ -366,16 +424,13 @@ export class HUD {
         }
       }
 
-      // Auto-artists
       for (const slot of CHAIR_SLOTS) {
-        const hired = state.artistsHired[slot.index];
-        if (hired) continue;
+        if (state.artistsHired[slot.index]) continue;
         const chairReady = state.chairsUnlocked[slot.index];
         cards.push({
-          id: `artist-${slot.index}`,
-          title: `🤖 ${slot.artistName}`,
-          lvl: chairReady ? 'АВТО' : 'ЗАКР',
-          sub: chairReady ? `Работа на ${slot.name}` : `Нужно ${slot.name}`,
+          icon: ICONS.artist,
+          title: slot.artistName,
+          sub: chairReady ? `На ${slot.name}` : `Нужно ${slot.name}`,
           price: formatMoney(slot.artistCost),
           affordable: chairReady && state.cash >= slot.artistCost,
           owned: false,
@@ -384,13 +439,11 @@ export class HUD {
         });
       }
 
-      // Auto-sterilizer
       cards.push({
-        id: 'sterilizer',
-        title: '✨ Стерилизатор',
-        lvl: state.upgrades.sterilizer ? 'OK' : 'АВТО',
-        sub: 'Убирает ручную мойку',
-        price: state.upgrades.sterilizer ? 'Куплено' : formatMoney(UPGRADES.sterilizer.baseCost),
+        icon: ICONS.spark,
+        title: 'Стерилизатор',
+        sub: 'Авто-мойка',
+        price: state.upgrades.sterilizer ? 'OK' : formatMoney(UPGRADES.sterilizer.baseCost),
         affordable: !state.upgrades.sterilizer && state.cash >= UPGRADES.sterilizer.baseCost,
         owned: state.upgrades.sterilizer,
         kind: 'upgrade',
@@ -404,10 +457,9 @@ export class HUD {
           ? 'Открыто'
           : `${formatMoney(st.cost)}${st.repCost > 0 ? ` <span class="req-star">· ${st.repCost}★</span>` : ''}`;
         cards.push({
-          id: `style-${st.id}`,
+          icon: ICONS.nib,
           title: st.name,
-          lvl: `${st.duration}с`,
-          sub: `Чек ${st.baseCheck}$${st.repReward ? ` · +${st.repReward}★` : st.critAllowed ? ' · Криты' : ''}`,
+          sub: `${st.baseCheck}$ · ${st.duration}с`,
           priceHtml,
           affordable: canBuy,
           owned,
@@ -423,10 +475,9 @@ export class HUD {
           state.cash >= UPGRADES.vipZone.baseCost &&
           state.reputation >= UPGRADES.vipZone.repCost;
         cards.push({
-          id: 'vip-unlock',
-          title: '👑 VIP-зона',
-          lvl: prereq ? 'VIP' : 'ЗАКР',
-          sub: prereq ? 'Открывает пигменты' : 'Сначала открой Кресло 3',
+          icon: ICONS.crown,
+          title: 'VIP-зона',
+          sub: prereq ? 'Открывает пигменты' : 'После Кресла 3',
           priceHtml: `${formatMoney(UPGRADES.vipZone.baseCost)} <span class="req-star">· ${UPGRADES.vipZone.repCost}★</span>`,
           affordable: canBuy,
           owned: false,
@@ -438,11 +489,10 @@ export class HUD {
       for (const pig of PIGMENTS) {
         const active = state.vipUnlocked && state.activePigment === pig.id;
         cards.push({
-          id: `pigment-${pig.id}`,
+          icon: ICONS.spark,
           title: pig.name,
-          lvl: active ? 'ВКЛ' : state.vipUnlocked ? 'ВЫБР' : 'VIP',
           sub: pig.shortDesc,
-          price: active ? 'Активен' : state.vipUnlocked ? 'Выбрать' : 'Нужна VIP-зона',
+          price: active ? 'Активен' : state.vipUnlocked ? 'Выбрать' : 'VIP',
           affordable: state.vipUnlocked && !active,
           owned: false,
           activeChoice: active,
@@ -456,11 +506,10 @@ export class HUD {
       const nextTheme = THEMES[(state.prestigeLevel + 1) % THEMES.length];
       const ready = state.totalEarnedThisRun >= target;
       cards.push({
-        id: 'prestige-go',
-        title: `🚀 Престиж #${state.prestigeLevel + 1}`,
-        lvl: `${pct}%`,
-        sub: `Новая тема: ${nextTheme.name} · Постоянно ×${Math.pow(2, state.prestigeLevel + 1)}`,
-        price: ready ? 'СБРОСИТЬ ×2!' : `${formatMoney(state.totalEarnedThisRun)} / ${formatMoney(target)}`,
+        icon: ICONS.rocket,
+        title: `Престиж #${state.prestigeLevel + 1} (${pct}%)`,
+        sub: `${nextTheme.name} · ×${Math.pow(2, state.prestigeLevel + 1)}`,
+        price: ready ? 'ПЕРЕЕЗД!' : `${formatMoney(state.totalEarnedThisRun)} / ${formatMoney(target)}`,
         affordable: ready,
         owned: false,
         kind: 'prestige',
@@ -482,12 +531,12 @@ export class HUD {
       btn.disabled = c.owned || Boolean(c.activeChoice);
 
       btn.innerHTML = `
-        <div class="shop-card-head">
+        <span class="shop-ico">${c.icon}</span>
+        <span class="shop-body">
           <span class="shop-card-title">${c.title}</span>
-          <span class="shop-card-lvl">${c.lvl}</span>
-        </div>
-        <div class="shop-card-sub">${c.sub}</div>
-        <div class="shop-card-price">${c.priceHtml || c.price}</div>
+          <span class="shop-card-sub">${c.sub}</span>
+        </span>
+        <span class="shop-card-price">${c.priceHtml || c.price}</span>
       `;
       btn.addEventListener('click', () => c.onClick());
       this.elShopStrip.appendChild(btn);
@@ -527,7 +576,7 @@ export class HUD {
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `
       <div class="modal-card">
-        <div class="modal-title">🎬 Rewarded Video</div>
+        <div class="modal-title">Rewarded Video</div>
         <div class="modal-desc">Локальный предпросмотр рекламы (Playgama fallback): <strong>${placement}</strong></div>
         <div class="ad-progress"><div class="ad-progress-bar"></div></div>
       </div>
@@ -554,7 +603,7 @@ export class HUD {
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `
       <div class="modal-card">
-        <div class="modal-title">🚀 Переезд в ${nextThemeName}</div>
+        <div class="modal-title">Переезд в ${nextThemeName}</div>
         <div class="modal-desc">
           Слоты, деньги, стили и VIP-зона сбросятся, но ты получишь постоянный бонус <strong>×${Math.pow(2, nextLevel)}</strong> к доходу и новую тему студии!
         </div>

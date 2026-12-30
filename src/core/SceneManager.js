@@ -8,16 +8,18 @@ export class SceneManager {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !this.isMobile,
       powerPreference: 'high-performance',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.15 : 1.5));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.1;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(THEMES[0].bg);
@@ -29,11 +31,11 @@ export class SceneManager {
     this.shakeOffset = new THREE.Vector3();
     this.shakeIntensity = 0;
 
-    // 2-light setup: Hemisphere (0.9) + single Directional (1.1)
-    this.hemiLight = new THREE.HemisphereLight(THEMES[0].hemiSky, THEMES[0].hemiGround, 0.9);
+    // 2-light setup matching photo-1.jpg warm loft + cool window bounce
+    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x262936, 1.05);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(THEMES[0].dirColor, 1.1);
+    this.dirLight = new THREE.DirectionalLight(0xfff4e0, 1.35);
     this.dirLight.position.set(10, 16, 11);
     this.dirLight.castShadow = true;
     const shadowSize = this.isMobile ? 512 : 1024;
@@ -50,11 +52,15 @@ export class SceneManager {
     this.scene.add(this.dirLight);
 
     this._projVec = new THREE.Vector3();
-    this._camDir = new THREE.Vector3(0.62, 0.72, 0.78).normalize(); // ~36° elev, ~38° side
+    this._camDir = new THREE.Vector3(0.56, 0.68, 0.84).normalize(); // matches photo-1 isometric framing
     this.width = window.innerWidth;
     this.height = window.innerHeight;
 
     this.resize();
+  }
+
+  bakeShadows() {
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   applyTheme(theme) {
@@ -100,7 +106,7 @@ export class SceneManager {
     this.height = h;
     this.isMobile = w <= 700;
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.15 : 1.5));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
 
